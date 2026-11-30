@@ -1,0 +1,387 @@
+{# NovaPanel VPS service page.
+   Rendered in the slot above FOSSBilling's own hosting box on an order's page
+   (client.order.manage.service.before). For a VPS order it shows the server and
+   hides that hosting box (Username / Domain / FTP wording that means nothing
+   for a VPS) with the CSS rule at the bottom; for any other order it renders
+   nothing at all.
+
+   Styled with Bootstrap's own CSS variables so it follows the theme's light
+   and dark modes, and laid out with its own flexbox rather than the theme's
+   grid, which themes don't agree on. #}
+
+{% macro bytes(n) %}{% apply spaceless %}
+    {% if n >= 1000000000000 %}{{ (n / 1000000000000)|round(2) }} TB
+    {% elseif n >= 1000000000 %}{{ (n / 1000000000)|round(1) }} GB
+    {% elseif n >= 1000000 %}{{ (n / 1000000)|round(0) }} MB
+    {% else %}{{ (n / 1000)|round(0) }} KB{% endif %}
+{% endapply %}{% endmacro %}
+{% import _self as fmt %}
+
+{% if order is defined and order and order.service_type == 'hosting' and order.status in ['active', 'suspended'] %}
+{% set vps = client.novapanelvps_overview({ 'order_id': order.id }) %}
+{% if vps.applies %}
+
+
+
+<div id="npvps" class="card mb-4" data-order="{{ order.id }}"
+     data-api-metrics="{{ 'novapanelvps/metrics'|api_url }}"
+     data-api-power="{{ 'novapanelvps/power'|api_url }}"
+     data-api-root="{{ 'novapanelvps/root_password'|api_url }}"
+     data-api-login="{{ 'servicehosting/get_login_url'|api_url }}"
+     data-api-password="{{ 'servicehosting/change_password'|api_url }}"
+     data-csrf="{{ CSRFToken }}">
+
+{% if vps.error is defined %}
+    <div class="card-body">
+        <h2 class="h4 mb-1">{{ order.title }}</h2>
+        <p class="text-secondary mb-3">{{ 'Your server\'s details can\'t be read right now. Please try again in a minute.'|trans }}</p>
+        <button type="button" class="btn btn-primary" data-np-login>{{ 'Open control panel'|trans }}</button>
+    </div>
+{% else %}
+    {% set st = vps.suspended or order.status == 'suspended' ? 'suspended' : vps.state %}
+    {% set stLabel = {
+        'running': 'Running'|trans, 'shutoff': 'Stopped'|trans, 'stopped': 'Stopped'|trans,
+        'building': 'Being set up'|trans, 'suspended': 'Suspended'|trans, 'migrating': 'Moving'|trans,
+        'rescue': 'Rescue mode'|trans, 'failed': 'Failed'|trans
+    }[st]|default(st|capitalize) %}
+    {% set active = order.status == 'active' and not vps.suspended %}
+
+    {# ── Header ─────────────────────────────────────────────────── #}
+    <div class="np-head">
+        <div class="np-os">{{ vps.image|first|upper }}</div>
+        <div class="np-title">
+            <div class="np-name">{{ vps.hostname }}</div>
+            <div class="np-sub">
+                <span class="np-pill np-{{ st }}"><i></i>{{ stLabel }}</span>
+                <span>{{ vps.plan ?: order.title }}</span>
+                <span class="np-dot">·</span>
+                <span>{{ vps.image }}</span>
+            </div>
+        </div>
+        <div class="np-actions">
+            {% if active %}
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-np-power="start" {{ st == 'running' ? 'disabled' }}><svg class="np-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg> {{ 'Start'|trans }}</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-np-power="restart" {{ st != 'running' ? 'disabled' }}><svg class="np-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg> {{ 'Restart'|trans }}</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" data-np-power="stop" {{ st != 'running' ? 'disabled' }}><svg class="np-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg> {{ 'Stop'|trans }}</button>
+            {% endif %}
+            <button type="button" class="btn btn-sm btn-primary" data-np-login>{{ 'Open control panel'|trans }} <svg class="np-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></button>
+        </div>
+    </div>
+    <div class="np-msg" data-np-msg hidden></div>
+
+    {% if not active %}
+        <div class="np-banner">
+            <strong>{{ 'This server is suspended.'|trans }}</strong>
+            {{ 'It stays powered off until the service is reactivated — paying an open invoice usually does it.'|trans }}
+        </div>
+    {% elseif st == 'building' %}
+        <div class="np-banner np-info">{{ 'Your server is being set up. This usually takes about a minute.'|trans }}</div>
+    {% endif %}
+
+    <div class="card-body">
+        {# ── Resources ─────────────────────────────────────────── #}
+        <div class="np-tiles">
+            <div class="np-tile"><span>{{ 'CPU'|trans }}</span><b>{{ vps.vcpus }}</b><small>{{ vps.vcpus == 1 ? 'core'|trans : 'cores'|trans }}</small></div>
+            <div class="np-tile"><span>{{ 'Memory'|trans }}</span><b>{{ vps.mem_mb >= 1024 ? (vps.mem_mb / 1024)|round(1) ~ ' GB' : vps.mem_mb ~ ' MB' }}</b><small>RAM</small></div>
+            <div class="np-tile"><span>{{ 'Disk'|trans }}</span><b>{{ vps.disk_gb }} GB</b><small>SSD</small></div>
+            {% set bw = vps.bandwidth %}
+            <div class="np-tile np-wide">
+                <span>{{ 'Traffic this month'|trans }}</span>
+                {% if bw.used_bytes is defined %}
+                    {% set pct = bw.limit_bytes > 0 ? (bw.used_bytes / bw.limit_bytes * 100) : 0 %}
+                    <b>{{ fmt.bytes(bw.used_bytes) }}</b>
+                    <small>{% if bw.limit_bytes > 0 %}{{ 'of'|trans }} {{ fmt.bytes(bw.limit_bytes) }} · {{ pct|round(1) }}%{% else %}{{ 'unmetered'|trans }}{% endif %}</small>
+                    {% if bw.limit_bytes > 0 %}
+                        <div class="np-bar"><div style="width:{{ min(pct, 100) }}%" class="{{ pct >= 90 ? 'np-red' : (pct >= 75 ? 'np-amber' : '') }}"></div></div>
+                    {% endif %}
+                    {% if bw.state == 'throttled' %}<small class="np-warn">{{ 'Over the allowance: speed is limited until next month.'|trans }}</small>{% endif %}
+                {% else %}
+                    <b>—</b>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="np-cols">
+            {# ── Graphs ─────────────────────────────────────────── #}
+            <section class="np-card np-graphs">
+                <header>
+                    <div class="np-seg" data-np-metric>
+                        <button type="button" class="on" data-m="cpu">{{ 'CPU'|trans }}</button>
+                        <button type="button" data-m="mem">{{ 'Memory'|trans }}</button>
+                        <button type="button" data-m="net">{{ 'Network'|trans }}</button>
+                    </div>
+                    <div class="np-seg" data-np-range>
+                        <button type="button" class="on" data-r="day">24 h</button>
+                        <button type="button" data-r="week">7 {{ 'days'|trans }}</button>
+                        <button type="button" data-r="month">30 {{ 'days'|trans }}</button>
+                    </div>
+                </header>
+                <div class="np-chart" data-np-chart><div class="np-empty">{{ 'Loading…'|trans }}</div></div>
+                <div class="np-legend" data-np-legend></div>
+            </section>
+
+            {# ── Access ─────────────────────────────────────────── #}
+            <section class="np-card np-access">
+                <h3>{{ 'Connect'|trans }}</h3>
+                <dl>
+                    {% if vps.ipv4 %}
+                        <dt>{{ 'IPv4'|trans }}</dt><dd><code>{{ vps.ipv4 }}</code><button type="button" class="np-copy" data-copy="{{ vps.ipv4 }}"><svg class="np-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></dd>
+                    {% endif %}
+                    {% for ip in vps.ipv4_extra %}
+                        <dt>{{ 'Extra IPv4'|trans }}</dt><dd><code>{{ ip }}</code><button type="button" class="np-copy" data-copy="{{ ip }}"><svg class="np-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></dd>
+                    {% endfor %}
+                    {% for ip in vps.ipv6 %}
+                        <dt>{{ 'IPv6'|trans }}</dt><dd><code class="np-small">{{ ip }}</code><button type="button" class="np-copy" data-copy="{{ ip }}"><svg class="np-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></dd>
+                    {% endfor %}
+                    {% set ssh = null %}
+                    {% if vps.network == 'nat' %}
+                        <dt>{{ 'Network'|trans }}</dt><dd>{{ 'Private (NAT)'|trans }}</dd>
+                        {% for f in vps.forwards %}
+                            {% if f.guest_port == 22 %}{% set ssh = 'ssh -p ' ~ f.host_port ~ ' root@' ~ f.host %}{% endif %}
+                            <dt>{{ f.guest_port == 22 ? 'SSH'|trans : ('Port'|trans ~ ' ' ~ f.guest_port) }}</dt>
+                            <dd><code>{{ f.host }}:{{ f.host_port }}</code><button type="button" class="np-copy" data-copy="{{ f.host }}:{{ f.host_port }}"><svg class="np-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></dd>
+                        {% endfor %}
+                    {% elseif vps.ipv4 %}
+                        {% set ssh = 'ssh root@' ~ vps.ipv4 %}
+                    {% endif %}
+                    <dt>{{ 'Username'|trans }}</dt><dd><code>root</code></dd>
+                    <dt>{{ 'Root password'|trans }}</dt>
+                    <dd>
+                        {% if active %}
+                            <code data-np-rootpw>••••••••••••</code>
+                            <button type="button" class="np-copy" data-np-reveal title="{{ 'Show'|trans }}"><svg class="np-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                        {% else %}
+                            <span class="text-secondary">{{ 'Hidden while suspended'|trans }}</span>
+                        {% endif %}
+                    </dd>
+                </dl>
+                {% if ssh %}
+                    <div class="np-ssh"><code>{{ ssh }}</code><button type="button" class="np-copy" data-copy="{{ ssh }}"><svg class="np-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
+                {% elseif vps.network == 'nat' %}
+                    <p class="np-note">{{ 'To reach SSH from the internet, open port 22 under Networking in the control panel.'|trans }}</p>
+                {% endif %}
+                <p class="np-note">{{ 'The browser console, reinstalls, backups, snapshots, firewall and reverse DNS are in the control panel.'|trans }}</p>
+            </section>
+        </div>
+
+        {# ── Control panel login ────────────────────────────────── #}
+        <section class="np-card np-login">
+            <div>
+                <h3>{{ 'Control panel sign-in'|trans }}</h3>
+                <p class="np-note mb-0">{{ 'You sign in to the control panel with your email address'|trans }} (<b>{{ client.profile_get.email|default('') }}</b>) {{ 'or straight from here with “Open control panel”. Changing this password doesn\'t change your server\'s root password.'|trans }}</p>
+            </div>
+            <form data-np-pwform>
+                <input class="form-control form-control-sm" type="password" name="password" placeholder="{{ 'New panel password'|trans }}" autocomplete="new-password" required>
+                <input class="form-control form-control-sm" type="password" name="password_confirm" placeholder="{{ 'Repeat it'|trans }}" autocomplete="new-password" required>
+                <button class="btn btn-sm btn-outline-primary" type="submit">{{ 'Change panel password'|trans }}</button>
+            </form>
+        </section>
+    </div>
+{% endif %}
+</div>
+
+<style>
+/* FOSSBilling's hosting box follows this one; for a VPS its fields don't apply. */
+#npvps ~ .card:has(a[href="#username"]) { display: none; }
+#npvps { --np-accent: #2f7cf6; overflow: hidden; }
+#npvps .np-head { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; padding:1.25rem 1.25rem 1rem; border-bottom:1px solid var(--bs-border-color);
+    background: linear-gradient(120deg, rgba(47,124,246,.10), rgba(34,211,238,.06) 60%, transparent); }
+#npvps .np-os { width:48px; height:48px; border-radius:12px; display:grid; place-items:center; font-weight:700; font-size:1.3rem; color:#fff;
+    background: linear-gradient(135deg, #22d3ee, #2f7cf6); box-shadow: 0 6px 18px rgba(47,124,246,.35); flex:none; }
+#npvps .np-title { flex:1 1 220px; min-width:0; }
+#npvps .np-name { font-size:1.35rem; font-weight:600; line-height:1.2; overflow-wrap:anywhere; }
+#npvps .np-sub { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; color:var(--bs-secondary-color); font-size:.875rem; margin-top:.3rem; }
+#npvps .np-pill { display:inline-flex; align-items:center; gap:.35rem; padding:.1rem .55rem; border-radius:999px; font-weight:600; font-size:.78rem;
+    background:rgba(128,128,128,.15); color:var(--bs-body-color); }
+#npvps .np-pill i { width:7px; height:7px; border-radius:50%; background:currentColor; }
+#npvps .np-running { background:rgba(25,135,84,.15); color:#1f9d55; }
+#npvps .np-running i { box-shadow:0 0 0 3px rgba(25,135,84,.25); animation:npPulse 2s infinite; }
+#npvps .np-suspended, #npvps .np-failed { background:rgba(220,53,69,.14); color:#dc3545; }
+#npvps .np-building, #npvps .np-migrating { background:rgba(253,126,20,.15); color:#e8710a; }
+@keyframes npPulse { 50% { box-shadow:0 0 0 6px rgba(25,135,84,0); } }
+#npvps .np-actions { display:flex; gap:.4rem; flex-wrap:wrap; }
+#npvps .np-msg { margin:.75rem 1.25rem 0; padding:.55rem .8rem; border-radius:8px; font-size:.875rem; background:rgba(47,124,246,.12); }
+#npvps .np-msg.np-err { background:rgba(220,53,69,.12); color:#dc3545; }
+#npvps .np-banner { margin:1rem 1.25rem 0; padding:.7rem .9rem; border-radius:8px; background:rgba(220,53,69,.12); color:#dc3545; font-size:.9rem; }
+#npvps .np-banner.np-info { background:rgba(253,126,20,.12); color:#e8710a; }
+#npvps .np-tiles { display:flex; flex-wrap:wrap; gap:.75rem; margin-bottom:1rem; }
+#npvps .np-tile { flex:1 1 120px; padding:.8rem .95rem; border:1px solid var(--bs-border-color); border-radius:12px; display:flex; flex-direction:column; gap:.1rem; }
+#npvps .np-tile.np-wide { flex:2 1 240px; }
+#npvps .np-tile span { font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; color:var(--bs-secondary-color); }
+#npvps .np-tile b { font-size:1.35rem; font-weight:600; }
+#npvps .np-tile small { color:var(--bs-secondary-color); }
+#npvps .np-warn { color:#e8710a !important; }
+#npvps .np-bar { height:6px; border-radius:3px; background:rgba(128,128,128,.2); overflow:hidden; margin-top:.4rem; }
+#npvps .np-bar div { height:100%; background:linear-gradient(90deg,#22d3ee,#2f7cf6); }
+#npvps .np-bar .np-amber { background:#fd7e14; } #npvps .np-bar .np-red { background:#dc3545; }
+#npvps .np-cols { display:flex; flex-wrap:wrap; gap:1rem; margin-bottom:1rem; }
+#npvps .np-card { border:1px solid var(--bs-border-color); border-radius:12px; padding:1rem; }
+#npvps .np-card h3 { font-size:1rem; font-weight:600; margin:0 0 .75rem; }
+#npvps .np-graphs { flex:3 1 380px; min-width:0; }
+#npvps .np-access { flex:2 1 280px; min-width:0; }
+#npvps .np-graphs header { display:flex; justify-content:space-between; gap:.5rem; flex-wrap:wrap; margin-bottom:.75rem; }
+#npvps .np-seg { display:inline-flex; padding:2px; border-radius:8px; background:rgba(128,128,128,.12); }
+#npvps .np-seg button { border:0; background:none; color:var(--bs-secondary-color); font-size:.8rem; padding:.25rem .65rem; border-radius:6px; }
+#npvps .np-seg button.on { background:var(--bs-body-bg); color:var(--bs-body-color); box-shadow:0 1px 3px rgba(0,0,0,.15); font-weight:600; }
+#npvps .np-chart { position:relative; height:190px; }
+#npvps .np-chart svg { width:100%; height:100%; display:block; overflow:visible; }
+#npvps .np-chart text { fill:var(--bs-secondary-color); font-size:10px; }
+#npvps .np-empty { height:100%; display:grid; place-items:center; color:var(--bs-secondary-color); font-size:.875rem; text-align:center; }
+#npvps .np-tip { position:absolute; pointer-events:none; padding:.3rem .5rem; border-radius:6px; font-size:.75rem; white-space:nowrap;
+    background:var(--bs-body-bg); border:1px solid var(--bs-border-color); box-shadow:0 4px 12px rgba(0,0,0,.15); }
+#npvps .np-legend { display:flex; gap:1rem; font-size:.8rem; color:var(--bs-secondary-color); margin-top:.4rem; min-height:1.2em; }
+#npvps .np-legend i { display:inline-block; width:10px; height:3px; border-radius:2px; vertical-align:middle; margin-right:.3rem; }
+#npvps dl { display:grid; grid-template-columns:auto 1fr; gap:.45rem .9rem; margin:0 0 .75rem; font-size:.9rem; align-items:center; }
+#npvps dt { font-weight:400; color:var(--bs-secondary-color); }
+#npvps dd { margin:0; display:flex; align-items:center; gap:.35rem; min-width:0; }
+#npvps dd code, #npvps .np-ssh code { color:var(--bs-body-color); background:rgba(128,128,128,.12); padding:.1rem .4rem; border-radius:5px; overflow-wrap:anywhere; }
+#npvps .np-small { font-size:.75rem; }
+#npvps .np-copy { border:0; background:none; color:var(--bs-secondary-color); padding:0 .2rem; cursor:pointer; line-height:1; }
+#npvps .np-copy:hover { color:var(--np-accent); }
+#npvps .np-copy.np-done { color:#1f9d55; }
+#npvps .np-i { width:14px; height:14px; vertical-align:-2px; }
+#npvps .np-copy .np-i { width:15px; height:15px; }
+#npvps .np-ssh { display:flex; align-items:center; gap:.35rem; padding:.5rem .6rem; border-radius:8px; background:rgba(128,128,128,.08); margin-bottom:.6rem; font-size:.85rem; }
+#npvps .np-note { font-size:.8rem; color:var(--bs-secondary-color); margin:.25rem 0 0; }
+#npvps .np-login { display:flex; gap:1rem; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+#npvps .np-login > div { flex:1 1 320px; }
+#npvps .np-login form { display:flex; gap:.4rem; flex-wrap:wrap; flex:1 1 320px; }
+#npvps .np-login input { flex:1 1 130px; width:auto; }
+</style>
+
+<script>
+(() => {
+  const root = document.getElementById('npvps');
+  if (!root || root.dataset.ready) return;
+  root.dataset.ready = '1';
+  const d = root.dataset, order = Number(d.order);
+  const api = async (url, body) => {
+    const res = await fetch(url, { method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': d.csrf },
+      body: JSON.stringify(Object.assign({ order_id: order, CSRFToken: d.csrf }, body || {})) });
+    const j = await res.json().catch(() => ({ error: { message: 'Unexpected answer' } }));
+    if (j.error) throw new Error(j.error.message || 'Something went wrong');
+    return j.result;
+  };
+  const msgBox = root.querySelector('[data-np-msg]');
+  const say = (text, err) => { if (!msgBox) return; msgBox.hidden = false; msgBox.textContent = text; msgBox.classList.toggle('np-err', !!err); };
+
+  // Copy buttons.
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-copy]');
+    if (!b) return;
+    navigator.clipboard?.writeText(b.dataset.copy).then(() => { b.classList.add('np-done'); setTimeout(() => b.classList.remove('np-done'), 1200); });
+  });
+
+  // Open control panel: a single-use link that signs the customer in. The
+  // window opens first, on the click, so pop-up blockers let it through.
+  root.querySelectorAll('[data-np-login]').forEach((b) => b.addEventListener('click', async () => {
+    const w = window.open('about:blank', '_blank');
+    try { const url = await api(d.apiLogin); if (w) w.location = url; else location.href = url; }
+    catch (e) { if (w) w.close(); say(e.message, true); }
+  }));
+
+  // Power.
+  const words = { start: {{ 'Starting your server…'|trans|json_encode|raw }}, restart: {{ 'Restarting your server…'|trans|json_encode|raw }}, stop: {{ 'Stopping your server…'|trans|json_encode|raw }} };
+  root.querySelectorAll('[data-np-power]').forEach((b) => b.addEventListener('click', async () => {
+    const a = b.dataset.npPower;
+    if (a === 'stop' && !confirm({{ 'Stop the server? Anything running on it stops too.'|trans|json_encode|raw }})) return;
+    if (a === 'restart' && !confirm({{ 'Restart the server?'|trans|json_encode|raw }})) return;
+    root.querySelectorAll('[data-np-power]').forEach((x) => x.disabled = true);
+    try { await api(d.apiPower, { action: a }); say(words[a]); setTimeout(() => location.reload(), 30000); }
+    catch (e) { say(e.message, true); root.querySelectorAll('[data-np-power]').forEach((x) => x.disabled = false); }
+  }));
+
+  // Root password, fetched only when asked for.
+  const reveal = root.querySelector('[data-np-reveal]'), pw = root.querySelector('[data-np-rootpw]');
+  if (reveal && pw) reveal.addEventListener('click', async () => {
+    if (reveal.dataset.copy) return;
+    try { const p = await api(d.apiRoot); pw.textContent = p || '—'; if (p) { reveal.dataset.copy = p; reveal.innerHTML = '<svg class="np-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>'; } }
+    catch (e) { say(e.message, true); }
+  });
+
+  // Panel password.
+  const form = root.querySelector('[data-np-pwform]');
+  if (form) form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(form);
+    if (f.get('password') !== f.get('password_confirm')) return say({{ 'The two passwords don\'t match.'|trans|json_encode|raw }}, true);
+    try { await api(d.apiPassword, { password: f.get('password'), password_confirm: f.get('password_confirm') }); form.reset(); say({{ 'Panel password changed. Your other panel sessions were signed out.'|trans|json_encode|raw }}); }
+    catch (err) { say(err.message, true); }
+  });
+
+  // Graphs: plain SVG, no library.
+  const chart = root.querySelector('[data-np-chart]'), legend = root.querySelector('[data-np-legend]');
+  if (!chart) return;
+  let metric = 'cpu', range = 'day', points = [];
+  const cache = {};
+  const rate = (v) => v >= 1e6 ? (v / 1e6).toFixed(1) + ' MB/s' : v >= 1e3 ? (v / 1e3).toFixed(1) + ' KB/s' : Math.round(v) + ' B/s';
+  const when = (t) => { const x = new Date(t); return range === 'day' ? x.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : x.toLocaleDateString([], { day: 'numeric', month: 'short' }) + (range === 'week' ? ' ' + x.toLocaleTimeString([], { hour: '2-digit' }) : ''); };
+  const series = () => metric === 'net'
+    ? [{ key: 'rx', name: {{ 'In'|trans|json_encode|raw }}, color: '#22d3ee', fmt: rate }, { key: 'tx', name: {{ 'Out'|trans|json_encode|raw }}, color: '#a78bfa', fmt: rate }]
+    : [{ key: metric, name: metric === 'cpu' ? 'CPU' : {{ 'Memory'|trans|json_encode|raw }}, color: metric === 'cpu' ? '#2f7cf6' : '#10b981', fmt: (v) => v.toFixed(1) + '%' }];
+  function draw() {
+    if (!points.length) { chart.innerHTML = '<div class="np-empty">' + {{ 'No history yet — graphs fill in while the server runs.'|trans|json_encode|raw }} + '</div>'; legend.innerHTML = ''; return; }
+    const W = chart.clientWidth || 600, H = chart.clientHeight || 190, L = 44, B = 18, T = 6;
+    const ss = series();
+    let max = metric === 'net' ? Math.max(1, ...points.flatMap((p) => ss.map((s) => p[s.key]))) * 1.15 : 100;
+    // Placed by time, so a gap (the server was off) shows as a gap.
+    const ts = points.map((p) => Date.parse(p.t)), t0 = ts[0], t1 = ts[ts.length - 1];
+    const x = (i) => L + (W - L) * (t1 === t0 ? 0.5 : (ts[i] - t0) / (t1 - t0));
+    const y = (v) => T + (H - T - B) * (1 - Math.min(v, max) / max);
+    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"><defs>';
+    ss.forEach((s, k) => { svg += '<linearGradient id="npg' + k + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + s.color + '" stop-opacity=".35"/><stop offset="1" stop-color="' + s.color + '" stop-opacity="0"/></linearGradient>'; });
+    svg += '</defs>';
+    for (let g = 0; g <= 4; g++) {
+      const v = max * g / 4, yy = y(v);
+      svg += '<line x1="' + L + '" x2="' + W + '" y1="' + yy + '" y2="' + yy + '" stroke="currentColor" stroke-opacity=".08"/>';
+      svg += '<text x="' + (L - 6) + '" y="' + (yy + 3) + '" text-anchor="end">' + (metric === 'net' ? rate(v).replace('/s', '') : Math.round(v) + '%') + '</text>';
+    }
+    const ticks = Math.min(Math.max(2, Math.floor((W - L) / 80)), points.length);
+    for (let k = 0; k < ticks; k++) {
+      const want = t0 + (t1 - t0) * k / Math.max(1, ticks - 1);
+      let i = 0; ts.forEach((t, j) => { if (Math.abs(t - want) < Math.abs(ts[i] - want)) i = j; });
+      svg += '<text x="' + x(i) + '" y="' + (H - 3) + '" text-anchor="' + (k === 0 ? 'start' : k === ticks - 1 ? 'end' : 'middle') + '">' + when(points[i].t) + '</text>';
+    }
+    ss.forEach((s, k) => {
+      const step = ts.length > 1 ? Math.min(...ts.slice(1).map((t, j) => t - ts[j])) : 0;
+      const runs = [[]];
+      points.forEach((p, i) => { if (i && ts[i] - ts[i - 1] > step * 3) runs.push([]); runs[runs.length - 1].push(i); });
+      const line = runs.map((r) => r.map((i, n) => (n ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(points[i][s.key]).toFixed(1)).join(' ')).join(' ');
+      runs.filter((r) => r.length === 1).forEach((r) => { svg += '<circle cx="' + x(r[0]) + '" cy="' + y(points[r[0]][s.key]) + '" r="3" fill="' + s.color + '"/>'; });
+      runs.forEach((r) => { svg += '<path d="' + r.map((i, n) => (n ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(points[i][s.key]).toFixed(1)).join(' ') + ' L' + x(r[r.length - 1]) + ' ' + y(0) + ' L' + x(r[0]) + ' ' + y(0) + 'Z" fill="url(#npg' + k + ')"/>'; });
+      svg += '<path d="' + line + '" fill="none" stroke="' + s.color + '" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>';
+    });
+    svg += '<line data-np-cursor x1="0" x2="0" y1="' + T + '" y2="' + (H - B) + '" stroke="currentColor" stroke-opacity=".25" visibility="hidden"/></svg>';
+    chart.innerHTML = svg + '<div class="np-tip" hidden></div>';
+    const last = points[points.length - 1];
+    legend.innerHTML = ss.map((s) => '<span><i style="background:' + s.color + '"></i>' + s.name + ' ' + {{ 'now'|trans|json_encode|raw }} + ': <b>' + s.fmt(last[s.key]) + '</b></span>').join('');
+    const tip = chart.querySelector('.np-tip'), cur = chart.querySelector('[data-np-cursor]');
+    chart.onmousemove = (e) => {
+      const r = chart.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * W;
+      const want = t0 + (t1 - t0) * (px - L) / (W - L);
+      let i = 0; ts.forEach((t, j) => { if (Math.abs(t - want) < Math.abs(ts[i] - want)) i = j; });
+      cur.setAttribute('x1', x(i)); cur.setAttribute('x2', x(i)); cur.setAttribute('visibility', 'visible');
+      tip.hidden = false;
+      tip.innerHTML = '<b>' + when(points[i].t) + '</b><br>' + ss.map((s) => s.name + ': ' + s.fmt(points[i][s.key])).join('<br>');
+      const left = x(i) / W * r.width;
+      tip.style.left = Math.min(r.width - tip.offsetWidth, Math.max(0, left - tip.offsetWidth / 2)) + 'px';
+      tip.style.top = '0px';
+    };
+    chart.onmouseleave = () => { tip.hidden = true; cur.setAttribute('visibility', 'hidden'); };
+  }
+  async function load() {
+    if (cache[range]) { points = cache[range]; return draw(); }
+    chart.innerHTML = '<div class="np-empty">' + {{ 'Loading…'|trans|json_encode|raw }} + '</div>';
+    try { points = cache[range] = await api(d.apiMetrics, { range }); draw(); }
+    catch (e) { chart.innerHTML = '<div class="np-empty">' + {{ 'Graphs are unavailable right now.'|trans|json_encode|raw }} + '</div>'; }
+  }
+  root.querySelector('[data-np-metric]').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; metric = b.dataset.m; e.currentTarget.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); draw(); });
+  root.querySelector('[data-np-range]').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; range = b.dataset.r; e.currentTarget.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); load(); });
+  window.addEventListener('resize', () => points.length && draw());
+  load();
+})();
+</script>
+
+{% endif %}
+{% endif %}
