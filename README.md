@@ -3,6 +3,8 @@
 Sells [NovaPanel VPS](https://novapanel.dev/vps) servers through
 [FOSSBilling](https://fossbilling.org)'s hosting products.
 
+Full guide: [novapanel.dev/docs/vps/fossbilling](https://novapanel.dev/docs/vps/fossbilling).
+
 ## What it does
 
 | FOSSBilling action | NovaPanel VPS |
