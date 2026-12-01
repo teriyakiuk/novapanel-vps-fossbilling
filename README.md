@@ -56,10 +56,13 @@ Optional settings per hosting plan, under the plan's custom values in FOSSBillin
 
 ## Downloads
 
-Each [release](https://github.com/teriyakiuk/novapanel-vps-fossbilling/releases)
-has `novapanel-vps-fossbilling-x.y.z.zip`: the server manager and the
-service-page module, laid out as they go into FOSSBilling. Or clone this
-repository; the files are the same.
+Two archives on each [release](https://github.com/teriyakiuk/novapanel-vps-fossbilling/releases):
+
+- `novapanel-vps-fossbilling-x.y.z.zip`: everything, for installing by hand. Start here.
+- `novapanel-vps-module-x.y.z.zip`: the service-page module only, laid out so
+  FOSSBilling can install it from the extension directory. Not useful on its
+  own: it needs the server manager (`NovapanelVps.php`), which FOSSBilling
+  cannot install automatically.
 
 ## Install
 
