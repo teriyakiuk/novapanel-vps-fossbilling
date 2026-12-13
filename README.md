@@ -90,7 +90,9 @@ php -l src/library/Server/Manager/NovapanelVps.php
 `modules/Novapanelvps` replaces FOSSBilling's hosting box on a VPS order's page
 with a page made for a server:
 
-- status, with **Start / Restart / Stop** buttons
+- status, with **Start / Restart / Stop / Force stop** buttons (Force stop turns
+  the server off at once, for one that doesn't answer Stop; it needs NovaPanel
+  VPS 0.2.14 or newer)
 - **Open control panel**, signing the customer straight in on that server
 - CPU, memory, disk and this month's **traffic** against the allowance
 - **graphs** of CPU, memory and network over 24 hours, 7 or 30 days

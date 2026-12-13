@@ -407,10 +407,14 @@ class Server_Manager_NovapanelVps extends Server_Manager
         return $out;
     }
 
-    /** Start, stop or restart the server. */
+    /**
+     * Start, stop, restart or force stop the server. forcestop turns it off at
+     * once, as if its power were cut (NovaPanel VPS 0.2.14 or newer; an older
+     * panel answers that it doesn't know it).
+     */
     public function vpsPower(Server_Account $account, string $action): bool
     {
-        if (!in_array($action, ['start', 'stop', 'restart'], true)) {
+        if (!in_array($action, ['start', 'stop', 'restart', 'forcestop'], true)) {
             throw new Server_Exception('Unknown power action.');
         }
         $server = $this->requireServer($account);

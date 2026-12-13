@@ -63,6 +63,7 @@
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-np-power="start" {{ st == 'running' ? 'disabled' }}><svg class="np-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg> {{ 'Start'|trans }}</button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-np-power="restart" {{ st != 'running' ? 'disabled' }}><svg class="np-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg> {{ 'Restart'|trans }}</button>
                 <button type="button" class="btn btn-sm btn-outline-danger" data-np-power="stop" {{ st != 'running' ? 'disabled' }}><svg class="np-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg> {{ 'Stop'|trans }}</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" data-np-power="forcestop" title="{{ 'Turn it off at once, when Stop doesn\'t work'|trans }}" {{ st != 'running' ? 'disabled' }}><svg class="np-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.36 6.64A9 9 0 0 1 20.77 15"/><path d="M6.16 6.16a9 9 0 1 0 12.68 12.68"/><path d="M12 2v4"/><path d="m2 2 20 20"/></svg> {{ 'Force stop'|trans }}</button>
             {% endif %}
             <button type="button" class="btn btn-sm btn-primary" data-np-login>{{ 'Open control panel'|trans }} <svg class="np-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></button>
         </div>
@@ -282,11 +283,12 @@
   }));
 
   // Power.
-  const words = { start: {{ 'Starting your server…'|trans|json_encode|raw }}, restart: {{ 'Restarting your server…'|trans|json_encode|raw }}, stop: {{ 'Stopping your server…'|trans|json_encode|raw }} };
+  const words = { start: {{ 'Starting your server…'|trans|json_encode|raw }}, restart: {{ 'Restarting your server…'|trans|json_encode|raw }}, stop: {{ 'Stopping your server…'|trans|json_encode|raw }}, forcestop: {{ 'Turning your server off…'|trans|json_encode|raw }} };
   root.querySelectorAll('[data-np-power]').forEach((b) => b.addEventListener('click', async () => {
     const a = b.dataset.npPower;
     if (a === 'stop' && !confirm({{ 'Stop the server? Anything running on it stops too.'|trans|json_encode|raw }})) return;
     if (a === 'restart' && !confirm({{ 'Restart the server?'|trans|json_encode|raw }})) return;
+    if (a === 'forcestop' && !confirm({{ 'Force stop the server? It\'s turned off at once, as if its power were cut: anything not yet saved to its disk is lost. Use it when Stop doesn\'t work.'|trans|json_encode|raw }})) return;
     root.querySelectorAll('[data-np-power]').forEach((x) => x.disabled = true);
     try { await api(d.apiPower, { action: a }); say(words[a]); setTimeout(() => location.reload(), 30000); }
     catch (e) { say(e.message, true); root.querySelectorAll('[data-np-power]').forEach((x) => x.disabled = false); }
