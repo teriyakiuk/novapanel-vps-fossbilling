@@ -1,12 +1,12 @@
 {
+  "manifest_version": 1,
   "id": "novapanelvps",
-  "type": "mod",
+  "type": "module",
   "name": "NovaPanel VPS",
+  "version": "1.1.1",
   "description": "A modern service page for NovaPanel VPS orders: status, power buttons, addresses, root login, traffic and live CPU, memory and network graphs, read from the panel the server runs on",
-  "icon_url": "icon.svg",
-  "author": "NovaPanel",
-  "author_url": "https://novapanel.dev",
+  "author": { "name": "NovaPanel", "url": "https://novapanel.dev" },
+  "license": "Apache-2.0",
   "homepage_url": "https://novapanel.dev/vps",
-  "license": "https://www.apache.org/licenses/LICENSE-2.0",
-  "version": "1.1.0"
+  "requires": { "fossbilling": ">=0.8.5" }
 }
